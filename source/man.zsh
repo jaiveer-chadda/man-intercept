@@ -1,5 +1,7 @@
 #!/usr/bin/env zsh
 
+# —— $HELPDIR setup ————————————————————————————————————————————————————————— #
+
 export HELPDIR='/usr/share/zsh/5.9/help'
 
 if ! [[ -d "${HELPDIR:a:h}" ]] { {
@@ -9,10 +11,11 @@ if ! [[ -d "${HELPDIR:a:h}" ]] { {
 
 source "${${(%):-%x}:a:h}/list-all.zsh"
 
-# ——————————————————————————————————————————————————————————————————————————— #
+# —— man help tldr () ——————————————————————————————————————————————————————— #
 
 function man help tldr () {
-  setopt local_options warn_create_global
+
+  setopt local_options warn_create_global typeset_silent
 
   # the name with which this function was called
   #  (usually the same as `$0`, but this is just to make sure)
@@ -24,6 +27,8 @@ function man help tldr () {
     command man "$@"
     return $?
   }
+
+  # ————————————————————————————————————————————— #
 
   local -r error=$'\e[31m'"$FUNCNAME"$'\e[m:'
 
@@ -43,12 +48,14 @@ function man help tldr () {
     man::main "$@"
   }
 
+  # ————————————————————————————————————————————— #
+
   return $?
 }
 
-# ——————————————————————————————————————————————————————————————————————————— #
+# —— man::main() ———————————————————————————————————————————————————————————— #
 
-function man::main() {
+function man::main () {
 
   # if we background one of the functions, make sure that we don't
   #  keep trying to check if there's another option
@@ -57,26 +64,29 @@ function man::main() {
 
   local -i 10 retcode=0
 
-  # —— Setup & Input Parsing —————————————————————————————————————————— #
-
-  # find the first option that is `--`, or which doesn't begin with `-`
-  local -ri 10 last_opt_idx=$@[(i)(--|[^-]*)]
-  local -ra options=( "$@[1, last_opt_idx - 1]" )
-
-  shift last_opt_idx-1
   if [[ $1 == -- ]] shift
 
-  # ————————————————————————————————————————————— #
+  # —— Setup & Input Parsing —————————————————————————————————————————— #
 
+  local -a options
   local -l section
 
-  if [[ # if we're running `man`, and there's a second input,
-    $FUNCNAME == man && -n $2 &&
+  if [[ $FUNCNAME == 'man' ]] {
+    # find the first option that is `--`, or which doesn't begin with `-`
+    local -ri 10 last_opt_idx=$@[(i)(--|[^-]*)]
+    options=( "$@[1, last_opt_idx - 1]" )
+
+    shift last_opt_idx-1
+    if [[ $1 == -- ]] shift
+
+    # ————————————————————————————————————————————— #
+
+    # make sure that there's an input after the current one
     # then check if the first input is a valid section
-    "$1:l" == [0-9n](|cc|g|m|p(m|cap)|ssl|t(cl|iff|k|ype)|x)
-  ]] {
-    section=$1
-    shift
+    if [[ $2 && "$1:l" == [0-9n](|cc|g|m|p(m|cap)|ssl|t(cl|iff|k|ype)|x) ]] {
+      section=$1
+      shift
+    }
   }
 
   # ————————————————————————————————————————————— #
@@ -86,22 +96,25 @@ function man::main() {
     return 1
   }
 
-  # ————————————————————————————————————————————— #
-
-  # if a section was given, or some options were given, then only try `man`
-  local -ri 2 only_man=$(( $#section || $#options ))
+  # —— only `man` ————————————————————————————————————————————————————— #
 
   local page="$1"
 
+  # if a section or options were given, then only try `man`
+  if (( $#section || $#options )) {
+    # nb: `$section` is unquoted here, so we don't have issues w it being empty
+    command man "$options[@]" -- $section "$page" 2>/dev/null
+    return $?  # don't try anything else
+  }
+
   # —— run-help ——————————————————————————————————————————————————————— #
 
-  # if a section was specified, then it can't be `run-help`
-  if [[ -n "$HELPDIR" && $only_man -eq 0 ]] {
-    if   [[ "$page" == '.' ]] { page='dot'   } \
-    elif [[ "$page" == ':' ]] { page='colon' }
+  if [[ $HELPDIR == /* ]] {
+    if   [[ $page == . ]] { page='dot'   } \
+    elif [[ $page == : ]] { page='colon' }
 
-    if [[ -r "$HELPDIR/$page" && "$page" != 'compctl' ]] {
-      "${(@z)pager}" "$HELPDIR/$page"
+    if [[ -r "$HELPDIR/$page" && $page != 'compctl' ]] {
+      "${(@z)pager}" -- "$HELPDIR/$page"
 
       retcode=$?
       if (( retcode == 0 || retcode == SIGTSTP )) return retcode
@@ -112,20 +125,16 @@ function man::main() {
 
   # —— man ———————————————————————————————————————————————————————————— #
 
-  # if a section was explicitly passed, assume u wanted `man`
-  # nb: `$section` is unquoted here, so we don't have issues w it being empty
-  command man "$options[@]" -- $section "$page" 2>/dev/null
+  # don't pass `$section` or `$options` here, since we know they're empty
+  command man -- "$page" 2>/dev/null
   retcode=$?
   if (( retcode == 0 || retcode == SIGTSTP )) return retcode
 
   # —— tldr ——————————————————————————————————————————————————————————— #
 
-  # I'm making the decision that if a section was given, to not use `tldr`
-  if ! (( only_man )) {
-    command tldr "$page" 2>/dev/null
-    retcode=$?
-    if (( retcode == 0 || retcode == SIGTSTP )) return retcode
-  }
+  command tldr -- "$page" 2>/dev/null
+  retcode=$?
+  if (( retcode == 0 || retcode == SIGTSTP )) return retcode
 
   # —— No Matches ————————————————————————————————————————————————————— #
 
