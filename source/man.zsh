@@ -1,11 +1,11 @@
 #!/usr/bin/env zsh
 
-export HELPDIR="/usr/share/zsh/5.9/help"
+export HELPDIR='/usr/share/zsh/5.9/help'
 
-if ! [[ -d "${HELPDIR:a:h}" ]] {
-  print -ru2 "${${(%):-%x}:t}: warning: path '${HELPDIR:a:h}' doesn't exist"
-  print -ru2 $'\t'" \$HELPDIR ($HELPDIR) is an invalid dir"
-}
+if ! [[ -d "${HELPDIR:a:h}" ]] { {
+  print -r "${${(%):-%x}:t}: warning: path '${HELPDIR:a:h}' doesn't exist" \
+    $'\t$HELPDIR '"($HELPDIR) is an invalid dir"
+} >&2 }
 
 source "${${(%):-%x}:a:h}/list-all.zsh"
 
@@ -16,23 +16,23 @@ function man help tldr () {
 
   # the name with which this function was called
   #  (usually the same as `$0`, but this is just to make sure)
-  local -r funcname="${(%):-%N}"
+  local -r FUNCNAME="${(%):-%N}"
 
-  # if we were called by `run-help`, then call `man` directly & quit
+  # if we were called by `run-help` - call `man` directly & quit immediately
   #  this prevents the recursion issue that's been bugging me for so long
-  if [[ "$funcname" == 'man' ]] && (( $funcstack[(Ie)run-help] )) {
+  if [[ "$FUNCNAME" == 'man' ]] && (( $funcstack[(Ie)run-help] )) {
     command man "$@"
     return $?
   }
 
-  local -r error=$'\e[31m'"$funcname"$'\e[m:'
+  local -r error=$'\e[31m'"$FUNCNAME"$'\e[m:'
 
   # if the input is `man all`, or `help -l`, etc., then pass the
   #  job onto one of those dedicated functions
   if [[ "$1" == (-(-list|l)|all) ]] {
-    "$funcname::list_all"
+    "$FUNCNAME::list_all"
 
-  } elif [[ "$funcname" == 'tldr' ]] {
+  } elif [[ "$FUNCNAME" == 'tldr' ]] {
     # otherwise if the `$0` was `tldr`, then I assume that I actually meant
     #  `tldr`, so run that command as-is
     command tldr --color=always "$@"
@@ -49,20 +49,28 @@ function man help tldr () {
 # ——————————————————————————————————————————————————————————————————————————— #
 
 function man::main() {
-  setopt local_options local_traps warn_create_global
 
   # if we background one of the functions, make sure that we don't
   #  keep trying to check if there's another option
   local -ri 10 SIGTSTP=$(( 128 + signals[(i)TSTP] - 1 ))
   local -r pager=${=PAGER:-less}
 
+  local -i 10 retcode=0
+
   # —— Setup & Input Parsing —————————————————————————————————————————— #
 
   local -l section
-  # check if the first input is a valid section, and that there's another input
-  if [[ "$1:l" == [0-9n](|cc|g|m|p(m|cap)|ssl|t(cl|iff|k|ype)|x) && "$2" ]] {
-    section="$1"; shift
+
+  if [[ # if we're running `man`, and there's a second input,
+    $FUNCNAME == man && -n $2 &&
+    # then check if the first input is a valid section
+    "$1:l" == [0-9n](|cc|g|m|p(m|cap)|ssl|t(cl|iff|k|ype)|x)
+  ]] {
+    section=$1
+    shift
   }
+
+  # ————————————————————————————————————————————— #
 
   if ! (( $# )) {
     echo "$error must enter a command" >&2
@@ -79,10 +87,12 @@ function man::main() {
     elif [[ "$page" == ':' ]] { page='colon' }
 
     if [[ -r "$HELPDIR/$page" && "$page" != 'compctl' ]] {
-      ${=pager} "$HELPDIR/$page"
-      if (( $? == 0 || $? == SIGTSTP )) return 0
+      "${(@z)pager}" "$HELPDIR/$page"
+
+      retcode=$?
+      if (( retcode == 0 || retcode == SIGTSTP )) return retcode
     } else {
-      # go fish
+      ## TODO: go fish !
     }
   }
 
@@ -91,21 +101,27 @@ function man::main() {
   # if a section was explicitly passed, assume u wanted `man`
   # nb: `$section` is unquoted here, so we don't have issues w it being empty
   command man $section "$page" 2>/dev/null
-  if (( $? == 0 || $? == SIGTSTP )) return 0
+  retcode=$?
+  if (( retcode == 0 || retcode == SIGTSTP )) return retcode
 
   # —— tldr ——————————————————————————————————————————————————————————— #
 
-  command tldr --color=always "$page" 2>/dev/null
-  if (( $? == 0 || $? == SIGTSTP )) return 0
+  # I'm making the decision that if a section was given, to not use `tldr`
+  if [[ -z "$section" ]] {
+    command tldr --color=always "$page" 2>/dev/null
+    retcode=$?
+    if (( retcode == 0 || retcode == SIGTSTP )) return retcode
+  }
 
   # —— No Matches ————————————————————————————————————————————————————— #
 
-  # finally, if none of the commands had an entry, throw an error
-  echo -nE "$error no entry for '$page'" >&2
+  { # finally, if none of the commands had an entry, throw an error
+    echo -nE "$error no entry for '$page'"
 
-  # if they passed a section, use a different error message
-  if [[ "$section" ]] { echo -E " in section $section" >&2
-  } else { echo $'.\n'"Checked 'man', 'run-help', and 'tldr'" >&2; }
+    # if they passed a section, use a different error message
+    if [[ "$section" ]] { echo -E " in section $section"
+    } else { echo $'.\n'"Checked 'man', 'run-help', and 'tldr'" }
+  } >&2
 
   return 1
 }
