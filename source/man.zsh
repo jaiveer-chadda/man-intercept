@@ -35,7 +35,7 @@ function man help tldr () {
   } elif [[ "$FUNCNAME" == 'tldr' ]] {
     # otherwise if the `$0` was `tldr`, then I assume that I actually meant
     #  `tldr`, so run that command as-is
-    command tldr --color=always "$@"
+    command tldr "$@"
 
   } else {
     # finally, if the input wasn't `man/help all` and `$0` wasn't `tldr`,
@@ -59,6 +59,15 @@ function man::main() {
 
   # —— Setup & Input Parsing —————————————————————————————————————————— #
 
+  # find the first option that is `--`, or which doesn't begin with `-`
+  local -ri 10 last_opt_idx=$@[(i)(--|[^-]*)]
+  local -ra options=( "$@[1, last_opt_idx - 1]" )
+
+  shift last_opt_idx-1
+  if [[ $1 == -- ]] shift
+
+  # ————————————————————————————————————————————— #
+
   local -l section
 
   if [[ # if we're running `man`, and there's a second input,
@@ -77,12 +86,17 @@ function man::main() {
     return 1
   }
 
+  # ————————————————————————————————————————————— #
+
+  # if a section was given, or some options were given, then only try `man`
+  local -ri 2 only_man=$(( $#section || $#options ))
+
   local page="$1"
 
   # —— run-help ——————————————————————————————————————————————————————— #
 
   # if a section was specified, then it can't be `run-help`
-  if [[ -n "$HELPDIR" && -z "$section" ]] {
+  if [[ -n "$HELPDIR" && $only_man -eq 0 ]] {
     if   [[ "$page" == '.' ]] { page='dot'   } \
     elif [[ "$page" == ':' ]] { page='colon' }
 
@@ -100,15 +114,15 @@ function man::main() {
 
   # if a section was explicitly passed, assume u wanted `man`
   # nb: `$section` is unquoted here, so we don't have issues w it being empty
-  command man $section "$page" 2>/dev/null
+  command man "$options[@]" -- $section "$page" 2>/dev/null
   retcode=$?
   if (( retcode == 0 || retcode == SIGTSTP )) return retcode
 
   # —— tldr ——————————————————————————————————————————————————————————— #
 
   # I'm making the decision that if a section was given, to not use `tldr`
-  if [[ -z "$section" ]] {
-    command tldr --color=always "$page" 2>/dev/null
+  if ! (( only_man )) {
+    command tldr "$page" 2>/dev/null
     retcode=$?
     if (( retcode == 0 || retcode == SIGTSTP )) return retcode
   }
