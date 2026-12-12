@@ -57,6 +57,11 @@ function man help tldr () {
 
 function man::main () {
 
+  local -ra PREFIX_PAGES=(
+    bundle cups cupsd dotnet ffmpeg gcov gdal gh git gpg libcurl npm openssl
+    package pcap port postfix provider security shazam slapd ssh tapi vfs
+  )
+
   # if we background one of the functions, make sure that we don't
   #  keep trying to check if there's another option
   local -ri 10 SIGTSTP=$(( 128 + signals[(i)TSTP] - 1 ))
@@ -96,9 +101,12 @@ function man::main () {
     return 1
   }
 
-  # —— only `man` ————————————————————————————————————————————————————— #
+  # —— format complex pages ——————————————————————————————————————————— #
 
-  local page="$1"
+  local page=$1
+  if (( $PREFIX_PAGES[(Ie)$1] && $#2 )) page="${(j:-:)@}"
+
+  # —— only `man` ————————————————————————————————————————————————————— #
 
   # if a section or options were given, then only try `man`
   if (( $#section || $#options )) {
@@ -151,4 +159,4 @@ function man::main () {
 
 # ——————————————————————————————————————————————————————————————————————————— #
 
-# spell:ignore TSTP
+# spell:ignore cupsd gcov gdal shazam tapi tstp
