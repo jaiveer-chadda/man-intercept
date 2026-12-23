@@ -140,7 +140,10 @@ function man::main () {
 
   # —— tldr ——————————————————————————————————————————————————————————— #
 
-  command tldr -- "$page" 2>/dev/null
+  local tldr_colour=auto
+  if [[ -t 1 && -z $NO_COLOR ]] tldr_colour=always
+
+  command tldr --color=$tldr_colour -- "$page" 2>/dev/null
   retcode=$?
   if (( retcode == 0 || retcode == SIGTSTP )) return retcode
 
