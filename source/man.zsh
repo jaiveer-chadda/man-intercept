@@ -112,7 +112,15 @@ function man::main () {
   if (( $#section || $#options )) {
     # nb: `$section` is unquoted here, so we don't have issues w it being empty
     command man "$options[@]" -- $section "$page" 2>/dev/null
-    return $?  # don't try anything else
+    retcode=$?
+
+    if (( retcode )) { {
+      echo -nE "$error no entry for '$page'"
+      # if they passed a section, add some more info to the error message
+      if [[ "$section" ]] { echo -E " in section $section" } else { echo }
+    } >&2 }
+
+    return retcode  # don't try anything else
   }
 
   # —— run-help ——————————————————————————————————————————————————————— #
@@ -149,13 +157,11 @@ function man::main () {
 
   # —— No Matches ————————————————————————————————————————————————————— #
 
-  { # finally, if none of the commands had an entry, throw an error
-    echo -nE "$error no entry for '$page'"
+  # finally, if none of the commands had an entry, throw an error
+  echo -E "$error no entry for '$page'." \
+    $'\n'"Checked 'man', 'run-help', and 'tldr'" >&2
 
-    # if they passed a section, use a different error message
-    if [[ "$section" ]] { echo -E " in section $section"
-    } else { echo $'.\n'"Checked 'man', 'run-help', and 'tldr'" }
-  } >&2
+  # ——————————————————————————————————————————————————————————————————— #
 
   return 1
 }
